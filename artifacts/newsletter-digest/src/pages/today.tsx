@@ -19,6 +19,7 @@ import { Croc, useCrocProp, useNightEdition } from "@/components/press/croc";
 import { Dragonfly, LilyPad, PEEK_LOOKS, Reeds, Wading, Water } from "@/components/press/habitat";
 import { PressButton } from "@/components/press/primitives";
 import { SortCard } from "@/components/press/sort-card";
+import { AllSorted } from "@/components/press/all-sorted";
 import { flattenStories, greeting, storyHref, uniqueStories, type EditionStory } from "@/lib/press";
 
 type Decision = "up" | "down";
@@ -254,6 +255,9 @@ export default function Today() {
               </div>
             </div>
           )}
+          {!current ? (
+            <AllSorted layout="desktop" digestId={digest.id} stories={stories} kept={kept} streak={streak} crocProp={crocProp} />
+          ) : (
           <SortCard
               story={current}
               position={stories.length - queue.length + 1}
@@ -268,6 +272,7 @@ export default function Today() {
               onStartReading={() => kept[0] && navigate(storyHref(digest.id, kept[0]))}
               className="min-h-[560px]"
             />
+          )}
 
         </>
       )}
