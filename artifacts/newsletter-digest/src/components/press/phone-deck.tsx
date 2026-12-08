@@ -4,7 +4,8 @@ import { ArrowRight, ArrowUpRight, Bookmark, Check, Clock, Undo2, X } from "luci
 import type { DigestSection } from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
 import { SectionKicker, SourceAvatar } from "./stories";
-import { Confetti, Croc, type CrocProp } from "./croc";
+import { Croc, type CrocProp } from "./croc";
+import { AllSorted } from "./all-sorted";
 import { greeting, matchLabel, readMinutes, sectionColour, sectionTint, storyHref, type EditionStory } from "@/lib/press";
 
 type Sheet = "next" | "list" | "sources" | "sections";
@@ -287,25 +288,11 @@ export function PhoneDeck({
           </div>
         </>
       ) : (
-        <div className="relative flex-1 rounded-[20px] bg-sage-soft p-6 flex flex-col justify-center mb-4 animate-in fade-in zoom-in-95">
-          <Confetti />
-          <Croc mood={streak >= 7 ? "proud" : "done"} tail label="The croc hops: all sorted" className="w-28" />
-          <p className="t-h1 text-ink mt-5">All {stories.length} sorted</p>
-          <p className="font-serif text-[17px] leading-[28px] text-ink-2 mt-2">
-            {kept.length} {kept.length === 1 ? "story is" : "stories are"} waiting in your reading list.
-            {streak >= 7 && ` That’s ${streak} days in a row.`}
-          </p>
-          {kept[0] && (
-            <Link href={storyHref(digestId, kept[0])}>
-              <span className="mt-6 self-start inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-sage text-sage-ink font-sans font-medium text-[14px] cursor-pointer">
-                Start reading <ArrowRight className="h-4 w-4" />
-              </span>
-            </Link>
-          )}
-        </div>
+        <AllSorted layout="phone" digestId={digestId} stories={stories} kept={kept} streak={streak} crocProp={crocProp} />
       )}
 
-      {/* Pull-up sheet, collapsed: the tabs plus a peek of what's next */}
+      {/* Pull-up sheet, collapsed: the tabs plus a peek of what's next (gone once all is sorted) */}
+      {current && (
       <div className="-mx-4 rounded-t-[20px] bg-paper-raised px-4 pt-2 pb-2 shrink-0" style={{ boxShadow: "var(--overlay-shadow)" }}>
         <button onClick={() => setSheet("next")} aria-label="Open sheet" className="block mx-auto h-1 w-10 rounded-full bg-ink/20 mb-2.5" />
         <div className="flex gap-1.5 mb-1 overflow-x-auto">{TABS.map(([id, label]) => tabButton(id, label, id === "next"))}</div>
@@ -319,6 +306,7 @@ export function PhoneDeck({
           ))}
         </ul>
       </div>
+      )}
 
       {/* Pull-up sheet, open */}
       {sheet && (
