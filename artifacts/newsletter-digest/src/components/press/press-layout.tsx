@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link, useLocation } from "wouter";
 import { format } from "date-fns";
-import { Newspaper, Archive, Users, Search, Moon, Sun, LogOut } from "lucide-react";
+import { Newspaper, Archive, Users, Search, Moon, Sun, LogOut, Bookmark } from "lucide-react";
 import { useGetGmailAuthStatus, useSignOut, useGetLatestDigest } from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
 import { Masthead } from "./primitives";
@@ -10,6 +10,7 @@ import { Dragonfly, LilyPad, PEEK_LOOKS, Reeds, Wading, Water } from "./habitat"
 
 export const PRESS_NAV = [
   { href: "/", label: "Today", icon: Newspaper },
+  { href: "/reading-list", label: "Reading list", icon: Bookmark },
   { href: "/archive", label: "Past editions", icon: Archive },
   { href: "/senders", label: "My sources", icon: Users },
   { href: "/search", label: "Search", icon: Search },
@@ -161,8 +162,11 @@ export function PhoneTabBar() {
       <Reeds rushes={1} className="absolute -left-2 bottom-5 h-[74px] w-[34px]" />
       <Reeds flip rushes={0} className="absolute -right-2 bottom-5 h-[64px] w-[30px]" />
     </div>
-    <Wading look={{ ...PEEK_LOOKS.lurker, tune: { ...PEEK_LOOKS.lurker.tune, depth: 0 } }} className="md:hidden fixed bottom-[74px] right-[78px] z-40 w-[64px]" />
-    <nav className="md:hidden fixed bottom-3 inset-x-3 z-40 rounded-2xl bg-side text-side-ink-2 grid grid-cols-4 p-1.5" style={{ boxShadow: "var(--overlay-shadow)" }} aria-label="Main">
+    {/* Peek sits in a box the tab bar's own size and place, so on every phone width he lands on the same spot of the bar. */}
+    <div aria-hidden className="md:hidden pointer-events-none fixed bottom-3 inset-x-3 h-[68px] z-40">
+      <Wading look={{ ...PEEK_LOOKS.lurker, tune: { ...PEEK_LOOKS.lurker.tune, depth: 0 } }} className="absolute bottom-[calc(100%-6px)] right-[18%] w-[64px]" />
+    </div>
+    <nav className="md:hidden fixed bottom-3 inset-x-3 z-40 rounded-2xl bg-side text-side-ink-2 grid p-1.5" style={{ boxShadow: "var(--overlay-shadow)", gridTemplateColumns: `repeat(${PRESS_NAV.length}, minmax(0, 1fr))` }} aria-label="Main">
       {PRESS_NAV.map((item) => {
         const Icon = item.icon;
         const active = isNavActive(item.href, location);
@@ -198,8 +202,103 @@ function PondEdge() {
   );
 }
 
+
+/* ── Newspaper nameplate + top nav (replaces the sidebar and phone tab bar) ── */
+export function PressTopBar({ night, onNight }: { night: boolean; onNight: (v: boolean) => void }) {
+  const [location] = useLocation();
+  const edition = useEditionLine();
+  const { data: authStatus } = useGetGmailAuthStatus();
+  const signOut = useSignOut();
+  return (
+    <>
+      <header className="max-w-[1120px] mx-auto w-full px-4 md:px-12">
+        {/* ears: edition line left, inbox + night edition right */}
+        <div className="h-11 flex items-center justify-between gap-4 t-caption">
+          <span className="truncate">{edition ?? "wout.daily"}</span>
+          <div className="flex items-center gap-1 shrink-0">
+            {authStatus?.connected ? (
+              <span className="hidden sm:flex items-center gap-2 mr-2 text-ink-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-positive" /> {authStatus.email}
+              </span>
+            ) : (
+              <span className="hidden sm:flex items-center gap-2 mr-2 text-ink-2"><span className="h-1.5 w-1.5 rounded-full bg-danger" /> Gmail not connected</span>
+            )}
+            <button
+              onClick={() => onNight(!night)}
+              className="h-8 w-8 rounded-full grid place-items-center text-ink-2 hover:bg-paper-raised hover:text-ink"
+              aria-label={night ? "Day edition" : "Night edition"} title={night ? "Day edition" : "Night edition"} aria-pressed={night}
+            >
+              {night ? <Sun className="h-4 w-4" strokeWidth={1.75} /> : <Moon className="h-4 w-4" strokeWidth={1.75} />}
+            </button>
+            {authStatus?.connected && (
+              <button
+                onClick={() => signOut.mutate(undefined, { onSuccess: () => window.location.assign(import.meta.env.BASE_URL) })}
+                className="h-8 w-8 rounded-full grid place-items-center text-ink-2 hover:bg-paper-raised hover:text-ink"
+                aria-label="Sign out" title="Sign out"
+              >
+                <LogOut className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
+        </div>
+        {/* the nameplate */}
+        <Link href="/">
+          <div className="text-center pt-3 pb-4 md:pt-5 md:pb-6 cursor-pointer select-none">
+            <div className="font-news font-extrabold text-ink text-[46px] leading-[48px] md:text-[84px] md:leading-[84px] tracking-[-0.035em]" style={{ fontVariationSettings: '"opsz" 72' }}>
+              wout<span className="text-sage">.</span>daily
+            </div>
+            <div className="mt-3 md:mt-4 font-sans text-[10px] md:text-[12px] font-medium uppercase tracking-[0.14em] md:tracking-[0.24em] text-ink-3">The morning paper, written from your inbox</div>
+          </div>
+        </Link>
+      </header>
+      {/* section nav: sticks under the nameplate as you scroll */}
+      <nav aria-label="Main" className="sticky top-0 z-30 bg-paper/95 backdrop-blur">
+        <div className="max-w-[1120px] mx-auto px-4 md:px-12">
+          <div className="border-y-[3px] border-double border-ink flex items-center justify-between sm:justify-center sm:gap-1 overflow-x-auto no-scrollbar">
+            {PRESS_NAV.map((item) => {
+              const active = isNavActive(item.href, location);
+              return (
+                <Link key={item.href} href={item.href}>
+                  <span
+                    className={cn(
+                      "relative inline-flex items-center h-11 px-1.5 sm:px-3 md:px-5 font-sans text-[11px] sm:text-[12px] md:text-[13px] font-semibold uppercase tracking-[0.06em] sm:tracking-[0.14em] whitespace-nowrap cursor-pointer transition-colors",
+                      active ? "text-sage" : "text-ink-2 hover:text-ink",
+                    )}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    {item.label}
+                    {active && <span className="absolute inset-x-1.5 sm:inset-x-3 md:inset-x-5 bottom-1.5 h-[2px] rounded-full bg-sage" />}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </nav>
+    </>
+  );
+}
+
 export function PressLayout({ children, padded }: { children: React.ReactNode; padded?: boolean }) {
   const [night, setNight] = useEdition();
+  const [location] = useLocation();
+  // Opening the paper (the full edition) switches to the newspaper nameplate and top nav; the rest of the app keeps its sidebar and phone tab bar.
+  const paper = location.startsWith("/digest");
+  if (paper) {
+    return (
+      <div className="flex h-dvh w-full bg-paper text-ink overflow-hidden">
+        <main className="flex-1 h-dvh overflow-y-auto">
+          <PressTopBar night={night} onNight={setNight} />
+          {padded ? (
+            <div className="min-h-full flex flex-col">
+              <div className="relative z-10 flex-1 max-w-[1120px] mx-auto w-full px-4 pt-6 pb-24 md:px-12 md:pt-10 md:pb-40">{children}</div>
+              <PondEdge />
+            </div>
+          ) : children}
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="flex h-dvh w-full bg-paper text-ink overflow-hidden">
       <PressSidebar className="hidden md:flex" footer={<NightToggle night={night} onChange={setNight} />} />

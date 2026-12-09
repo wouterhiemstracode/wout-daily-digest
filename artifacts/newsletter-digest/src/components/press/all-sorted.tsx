@@ -127,7 +127,7 @@ export function AllSorted({ layout, digestId, stories, kept, streak = 0, crocPro
             <PressButton variant="primary" onClick={start} className={cn(phone && "w-full h-12 text-[15px]")}>
               Start reading <ArrowRight className="h-4 w-4" strokeWidth={2} />
             </PressButton>
-            <PressButton variant="ghost" onClick={() => setOpen(false)} className={cn(phone && "w-full")}>Later</PressButton>
+            <PressButton variant="ghost" onClick={() => { setOpen(false); navigate("/reading-list"); }} className={cn(phone && "w-full")}>Save for later</PressButton>
           </div>
         )}
       </div>

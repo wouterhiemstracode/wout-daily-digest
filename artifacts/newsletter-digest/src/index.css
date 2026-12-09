@@ -80,6 +80,7 @@
 
   --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
   --font-serif: 'Literata', Georgia, serif;
+  --font-news: 'Newsreader', 'Literata', Georgia, serif;
   --font-display: 'Geist', 'Inter', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
 
@@ -365,6 +366,29 @@
 .hab-fly__body { stroke: var(--hab-fly); stroke-width: 2.6; stroke-linecap: round; }
 .hab-fly__head { fill: var(--hab-fly); }
 .hab-wade { overflow: hidden; pointer-events: none; }
+/* The sky and the far shore (sign-in) */
+.hab-sky {
+  --hab-sky-top: color-mix(in srgb, var(--sec-jobs-soft) 82%, var(--sec-jobs) 18%);
+  --hab-sky-low: color-mix(in srgb, var(--sec-jobs-soft) 30%, var(--paper));
+  overflow: hidden;
+  background: linear-gradient(to bottom, var(--hab-sky-top), var(--hab-sky-low) 62%, var(--paper));
+}
+.hab-sky__sun { position: absolute; left: 14%; top: 12%; width: 120px; height: 120px; border-radius: 9999px;
+  background: radial-gradient(circle, #FFF6DD 0 42%, color-mix(in srgb, #FCE7B4 70%, transparent) 43% 52%, transparent 70%); }
+.hab-cloud { overflow: visible; animation: hab-cloud 120s linear infinite; }
+.hab-cloud__puff { fill: color-mix(in srgb, #FFFFFF 86%, var(--sec-jobs-soft)); }
+.hab-shore { overflow: visible; }
+.hab-shore__far { fill: color-mix(in srgb, var(--sage) 22%, var(--hab-sky-low, #DDE7E6)); fill: color-mix(in srgb, var(--sage) 24%, color-mix(in srgb, var(--sec-jobs-soft) 50%, var(--paper))); }
+.hab-shore__near { fill: color-mix(in srgb, var(--sage) 46%, var(--paper)); }
+.hab-shore__trees { fill: color-mix(in srgb, var(--sage) 72%, var(--paper)); }
+@keyframes hab-cloud { 0% { transform: translateX(0); } 50% { transform: translateX(60px); } 100% { transform: translateX(0); } }
+.dark .hab-sky {
+  --hab-sky-top: color-mix(in srgb, var(--sec-jobs-soft) 70%, #000);
+  --hab-sky-low: color-mix(in srgb, var(--sec-jobs-soft) 40%, var(--paper));
+}
+.dark .hab-sky__sun { background: radial-gradient(circle, #E9E4D4 0 30%, color-mix(in srgb, #E9E4D4 20%, transparent) 31% 46%, transparent 64%); }
+.dark .hab-cloud__puff { fill: color-mix(in srgb, var(--sec-jobs-soft) 70%, #FFFFFF 10%); }
+
 @keyframes hab-drift { to { transform: translateX(-96px); } }
 @keyframes hab-sway { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(2.2deg); } }
 @keyframes hab-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-1.5px) rotate(-1.5deg); } }
@@ -374,3 +398,22 @@
 @media (prefers-reduced-motion: reduce) {
   .hab, .hab * { animation: none !important; }
 }
+
+
+/* ── Fold the paper (edition → Today) ── */
+@keyframes paper-fold {
+  0%   { transform: perspective(1800px) rotateX(0deg) scale(1); filter: brightness(1); opacity: 1; }
+  45%  { transform: perspective(1800px) rotateX(-28deg) scaleY(0.62) scaleX(0.97); filter: brightness(0.94); opacity: 1; }
+  100% { transform: perspective(1800px) rotateX(-62deg) scaleY(0.18) scaleX(0.82) translateY(-40%); filter: brightness(0.86); opacity: 0; }
+}
+@keyframes paper-crease {
+  0%   { opacity: 0; transform: translateY(-50%) scaleX(0.6); }
+  35%  { opacity: 1; transform: translateY(-50%) scaleX(1); }
+  100% { opacity: 0; transform: translateY(-50%) scaleX(0.8); }
+}
+.paper-fold { animation: paper-fold 780ms cubic-bezier(0.55, 0, 0.35, 1) forwards; will-change: transform, opacity; }
+.paper-crease {
+  background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--ink) 12%, transparent) 48%, color-mix(in oklab, var(--paper) 70%, transparent) 52%, transparent);
+  animation: paper-crease 780ms ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) { .paper-fold, .paper-crease { animation: none; } }

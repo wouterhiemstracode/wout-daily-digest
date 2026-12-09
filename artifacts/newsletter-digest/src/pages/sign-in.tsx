@@ -1,6 +1,6 @@
 import { Masthead } from "@/components/press/primitives";
 import { Croc } from "@/components/press/croc";
-import { Bank, Dragonfly, LilyPad, PEEK_LOOKS, Reeds, Water } from "@/components/press/habitat";
+import { Bank, Dragonfly, FarShore, LilyPad, PEEK_LOOKS, Reeds, Sky, Water } from "@/components/press/habitat";
 
 const MESSAGES: Record<string, string> = {
   denied: "That Google account isn’t on this wout.daily. Sign in with the account it was set up for.",
@@ -9,12 +9,14 @@ const MESSAGES: Record<string, string> = {
   gmail: "wout.daily needs to read your Gmail to find your newsletters. Sign in again and allow Gmail access.",
 };
 
-/** The shore under the sign-in card: Peek's pond, with Peek sunning on the bank. */
+/** The shore under the sign-in card: Peek's pond under an open sky, hills and trees on the far side, Peek sunning on the bank. */
 function Shore() {
   const water = "clamp(140px, 22vh, 210px)";
   const at = (px: number) => `calc(${water} + ${px}px)`;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0">
+      <Sky className="absolute inset-0" />
+      <FarShore className="absolute inset-x-0 h-[240px] w-full" style={{ bottom: at(-8) }} />
       <Dragonfly className="absolute right-[22%] top-[26%] w-10" />
       <Reeds className="absolute left-[2%] h-[300px] w-[150px]" style={{ bottom: at(-60) }} />
       <Reeds flip rushes={1} className="absolute left-[11%] h-[170px] w-[90px]" style={{ bottom: at(-50) }} />

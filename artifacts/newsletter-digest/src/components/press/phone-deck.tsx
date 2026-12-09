@@ -71,29 +71,80 @@ export function PhoneDeck({
       setDx(0);
     }, 240);
   };
+  // Pointer state lives in a ref so fast touch moves never read a stale "dragging".
+  const drag = React.useRef<{ x0: number; t0: number; id: number } | null>(null);
   const onDown = (e: React.PointerEvent) => {
-    if (leaving) return;
+    if (leaving || e.button > 0) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    drag.current = { x0: e.clientX, t0: performance.now(), id: e.pointerId };
     startX.current = e.clientX;
     moved.current = false;
     setDragging(true);
     setTouched(true);
   };
   const onMove = (e: React.PointerEvent) => {
-    if (!dragging) return;
-    const d = e.clientX - startX.current;
+    const g = drag.current;
+    if (!g || e.pointerId !== g.id) return;
+    const d = e.clientX - g.x0;
     if (Math.abs(d) > 6) moved.current = true;
     setDx(d);
   };
-  const onUp = () => {
-    if (!dragging) return;
+  const onUp = (e: React.PointerEvent) => {
+    const g = drag.current;
+    if (!g) return;
+    drag.current = null;
     setDragging(false);
-    if (Math.abs(dx) > SWIPE_THRESHOLD) fling(dx > 0);
+    const d = e.clientX - g.x0;
+    const v = d / Math.max(1, performance.now() - g.t0);
+    // A long drag or a quick flick both count.
+    if (Math.abs(d) > SWIPE_THRESHOLD || (Math.abs(d) > 50 && Math.abs(v) > 0.5)) fling(d > 0);
     else {
       setDx(0);
-      if (!moved.current && current) navigate(storyHref(digestId, current));
+      if (e.type === "pointerup" && !moved.current && current) navigate(storyHref(digestId, current));
     }
   };
+
+  // The pull-up sheet follows the finger: drag the collapsed sheet up to open, the open one down to close.
+  const sheetDrag = React.useRef<{ y0: number; id: number; moved: boolean; el: Element } | null>(null);
+  const [sheetDy, setSheetDy] = React.useState(0);
+  const [sheetHeld, setSheetHeld] = React.useState(false);
+  const grab = (opening: boolean) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      // Tabs and links inside the grab area stay tappable; anywhere else starts the drag.
+      if (e.button > 0 || (e.target as Element).closest("button, a")) return;
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      sheetDrag.current = { y0: e.clientY, id: e.pointerId, moved: false, el: e.currentTarget as Element };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const g = sheetDrag.current;
+      if (!g || e.pointerId !== g.id) return;
+      const dy = e.clientY - g.y0;
+      if (!g.moved && Math.abs(dy) > 5) {
+        g.moved = true;
+        setSheetHeld(true);
+      }
+      if (g.moved) setSheetDy(opening ? Math.min(0, dy) : Math.max(0, dy));
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const g = sheetDrag.current;
+      sheetDrag.current = null;
+      if (!g) return;
+      const dy = e.clientY - g.y0;
+      setSheetHeld(false);
+      setSheetDy(0);
+      if (g.moved) {
+        if (opening && dy < -36) setSheet("next");
+        if (!opening && dy > 72) setSheet(null);
+      } else {
+        setSheet(opening ? "next" : null);
+      }
+    },
+    onPointerCancel: () => {
+      sheetDrag.current = null;
+      setSheetHeld(false);
+      setSheetDy(0);
+    },
+  });
 
   // Before the first touch the top card rests slightly mid-swipe, so the gesture explains itself.
   const shownDx = leaving ? (leaving === "right" ? 520 : -520) : !touched && position === 0 ? 40 : dx;
@@ -245,7 +296,7 @@ export function PhoneDeck({
               onPointerUp={onUp}
               onPointerCancel={onUp}
               className={cn("absolute inset-0 rounded-[20px] bg-paper-raised p-5 flex flex-col touch-none cursor-grab", !dragging && "transition-transform duration-300")}
-              style={{ transform: `translateX(${shownDx * 0.4}px) rotate(${(shownDx / 16) * 0.6}deg)`, transformOrigin: "50% 100%", boxShadow: "var(--overlay-shadow)" }}
+              style={{ transform: `translateX(${shownDx}px) rotate(${(shownDx / 16) * 0.6}deg)`, transformOrigin: "50% 100%", boxShadow: "var(--overlay-shadow)" }}
               aria-label={`${current.headline}. Swipe right to keep, left to skip, tap to read.`}
             >
               <span className="absolute -top-3 right-6 rounded-xl border-2 border-sage text-sage bg-paper-raised px-2.5 py-0.5 font-sans text-[15px] font-semibold rotate-12 pointer-events-none" style={{ opacity: Math.max(0, lean) }}>Keep</span>
@@ -293,8 +344,10 @@ export function PhoneDeck({
 
       {/* Pull-up sheet, collapsed: the tabs plus a peek of what's next (gone once all is sorted) */}
       {current && (
-      <div className="-mx-4 rounded-t-[20px] bg-paper-raised px-4 pt-2 pb-2 shrink-0" style={{ boxShadow: "var(--overlay-shadow)" }}>
-        <button onClick={() => setSheet("next")} aria-label="Open sheet" className="block mx-auto h-1 w-10 rounded-full bg-ink/20 mb-2.5" />
+      <div {...grab(true)} className={cn("-mx-4 rounded-t-[20px] bg-paper-raised px-4 pt-0 pb-2 shrink-0 touch-none", !sheetHeld && "transition-transform duration-200")} style={{ boxShadow: "var(--overlay-shadow)", transform: `translateY(${sheetDy}px)` }}>
+        <div role="button" tabIndex={0} aria-label="Open sheet" onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSheet("next"); }} className="pt-2 pb-2.5 cursor-grab">
+          <span className="block mx-auto h-1 w-10 rounded-full bg-ink/20" />
+        </div>
         <div className="flex gap-1.5 mb-1 overflow-x-auto">{TABS.map(([id, label]) => tabButton(id, label, id === "next"))}</div>
         <ul>
           {queue.slice(1, 3).map((s) => (
@@ -312,9 +365,13 @@ export function PhoneDeck({
       {sheet && (
         <>
           <div className="absolute inset-0 bg-ink/30 z-10 animate-in fade-in" onClick={() => setSheet(null)} />
-          <div role="dialog" aria-label="Today" className="absolute inset-x-0 bottom-0 top-12 z-20 rounded-t-[20px] bg-paper-raised px-4 pt-2 flex flex-col animate-in slide-in-from-bottom duration-300">
-            <button onClick={() => setSheet(null)} aria-label="Close sheet" className="block mx-auto h-1 w-10 rounded-full bg-ink/20 mb-3" />
-            <div className="flex gap-1.5 mb-4 overflow-x-auto shrink-0">{TABS.map(([id, label]) => tabButton(id, label, sheet === id))}</div>
+          <div role="dialog" aria-label="Today" className={cn("absolute inset-x-0 bottom-0 top-12 z-20 rounded-t-[20px] bg-paper-raised px-4 flex flex-col animate-in slide-in-from-bottom duration-300", !sheetHeld && "transition-transform")} style={{ transform: `translateY(${sheetDy}px)` }}>
+            <div {...grab(false)} className="-mx-4 px-4 touch-none shrink-0">
+              <div role="button" tabIndex={0} aria-label="Close sheet" onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSheet(null); }} className="pt-2 pb-3 cursor-grab">
+                <span className="block mx-auto h-1 w-10 rounded-full bg-ink/20" />
+              </div>
+              <div className="flex gap-1.5 mb-4 overflow-x-auto">{TABS.map(([id, label]) => tabButton(id, label, sheet === id))}</div>
+            </div>
             <div className="flex-1 overflow-y-auto pb-4">{sheetBody(sheet)}</div>
           </div>
         </>

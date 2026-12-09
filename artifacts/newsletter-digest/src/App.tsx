@@ -10,10 +10,12 @@ import DigestView from "@/pages/digest";
 import Archive from "@/pages/archive";
 import Senders from "@/pages/senders";
 import Search from "@/pages/search";
+import ReadingList from "@/pages/reading-list";
 import NotFound from "@/pages/not-found";
 import SignIn from "@/pages/sign-in";
 import Privacy from "@/pages/privacy";
 import PeekSheet from "@/pages/peek";
+import PeekIcons from "@/pages/peek-icons";
 
 const signedOut = (err: unknown) => err instanceof ApiError && err.status === 401;
 
@@ -50,6 +52,7 @@ function Router() {
         <Route path="/archive" component={Archive} />
         <Route path="/senders" component={Senders} />
         <Route path="/search" component={Search} />
+        <Route path="/reading-list" component={ReadingList} />
         <Route component={NotFound} />
       </Switch>
     </PressLayout>
@@ -63,6 +66,7 @@ function App() {
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <Switch>
             <Route path="/privacy" component={Privacy} />
+            <Route path="/peek/icons" component={PeekIcons} />
             <Route path="/peek" component={PeekSheet} />
             <Route>
               <SessionGate>

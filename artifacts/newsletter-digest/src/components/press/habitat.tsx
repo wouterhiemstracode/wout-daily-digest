@@ -112,6 +112,50 @@ export function Bank({ className, style }: { className?: string; style?: React.C
   );
 }
 
+/** The sky over the pond: a soft day gradient, a low sun and a few slow clouds. Fill the scene with it (absolute inset-0), behind everything else. */
+export function Sky({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  const cloud = "M20 34 C8 34 4 22 14 18 C14 8 28 4 34 12 C40 2 58 4 60 16 C72 14 78 30 66 34 Z";
+  return (
+    <div aria-hidden className={cn("hab hab-sky", className)} style={style}>
+      <div className="hab-sky__sun" />
+      <svg viewBox="0 0 80 40" className="hab-cloud absolute left-[8%] top-[9%] w-[150px]" style={{ animationDelay: "-12s" }}><path className="hab-cloud__puff" d={cloud} /></svg>
+      <svg viewBox="0 0 80 40" className="hab-cloud absolute left-[64%] top-[6%] w-[210px]" style={{ animationDelay: "-40s" }}><path className="hab-cloud__puff" d={cloud} /></svg>
+      <svg viewBox="0 0 80 40" className="hab-cloud absolute left-[80%] top-[30%] w-[110px] opacity-80" style={{ animationDelay: "-25s" }}><path className="hab-cloud__puff" d={cloud} /></svg>
+      <svg viewBox="0 0 80 40" className="hab-cloud absolute left-[30%] top-[22%] w-[90px] opacity-70" style={{ animationDelay: "-60s" }}><path className="hab-cloud__puff" d={cloud} /></svg>
+    </div>
+  );
+}
+
+/** Trees along the far shore, placed once (no randomness at render). */
+const FAR_TREES = Array.from({ length: 64 }, (_, i) => {
+  const n = Math.sin(i * 12.9898) * 43758.5453;
+  const r = n - Math.floor(n);
+  return { x: i * 23 + r * 12, h: 34 + r * 46, pine: r > 0.35 };
+}).filter((_, i) => i % 9 !== 4 && i % 13 !== 7);
+
+/** The far side of the pond: misty hills and a treeline on the horizon. Put its bottom on the water's top edge. */
+export function FarShore({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return (
+    <svg aria-hidden viewBox="0 0 1440 240" preserveAspectRatio="xMidYMax slice" className={cn("hab hab-shore", className)} style={style}>
+      <path className="hab-shore__far" d="M0 240 V112 C140 70 280 52 420 92 C540 126 640 86 770 52 C900 20 1040 66 1170 92 C1270 112 1360 82 1440 66 V240 Z" />
+      <path className="hab-shore__near" d="M0 240 V176 C120 148 260 138 390 156 C520 174 650 152 790 132 C930 114 1080 144 1220 154 C1320 160 1390 150 1440 144 V240 Z" />
+      <g className="hab-shore__trees">
+        {FAR_TREES.map((t, i) =>
+          t.pine ? (
+            <path key={i} d={`M${t.x - t.h * 0.28} 232 L${t.x} ${232 - t.h} L${t.x + t.h * 0.28} 232 Z`} />
+          ) : (
+            <g key={i}>
+              <circle cx={t.x} cy={232 - t.h * 0.55} r={t.h * 0.34} />
+              <rect x={t.x - 2} y={232 - t.h * 0.3} width="4" height={t.h * 0.3} />
+            </g>
+          ),
+        )}
+        <rect x="0" y="226" width="1440" height="14" />
+      </g>
+    </svg>
+  );
+}
+
 /** A dragonfly hovering about. */
 export function Dragonfly({ tone = "paper", className, style }: { tone?: HabitatTone; className?: string; style?: React.CSSProperties }) {
   return (

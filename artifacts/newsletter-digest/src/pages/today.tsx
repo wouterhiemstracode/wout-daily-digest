@@ -1,7 +1,8 @@
 import * as React from "react";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
+import { Link } from "wouter";
 import {
   useGetLatestDigest,
   useGetStats,
@@ -10,6 +11,7 @@ import {
   useGetGmailAuthUrl,
   getGetGmailAuthUrlQueryKey,
   useSubmitFeedback,
+  ApiError,
 } from "@workspace/api-client-react";
 import { useBriefing } from "@/hooks/use-briefing";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,6 +22,8 @@ import { Dragonfly, LilyPad, PEEK_LOOKS, Reeds, Wading, Water } from "@/componen
 import { PressButton } from "@/components/press/primitives";
 import { SortCard } from "@/components/press/sort-card";
 import { AllSorted } from "@/components/press/all-sorted";
+import { Oasis } from "@/components/press/oasis";
+import { LoadFailed, type LoadFailedLook } from "@/components/press/load-failed";
 import { flattenStories, greeting, storyHref, uniqueStories, type EditionStory } from "@/lib/press";
 
 type Decision = "up" | "down";
@@ -78,7 +82,11 @@ function useSortDesk(digestId: number | undefined, stories: EditionStory[]) {
 }
 
 export default function Today() {
-  const { data: digest, isLoading } = useGetLatestDigest();
+  const { data: digest, isLoading, isError, error, refetch, isRefetching, errorUpdateCount } = useGetLatestDigest();
+  // Design options for the failed-load moment: ?look=rain|fishing|chase (none: the plain card).
+  const look = new URLSearchParams(window.location.search).get("look") as LoadFailedLook | null;
+  // A 404 means there is no briefing yet; anything else is a failed load, which gets its own state.
+  const loadFailed = isError && !(error instanceof ApiError && error.status === 404);
   const { data: senders } = useListSenders();
   const { data: authStatus } = useGetGmailAuthStatus();
   const { data: authUrl } = useGetGmailAuthUrl({
@@ -199,6 +207,18 @@ export default function Today() {
         </div>
       )}
 
+      {briefing.outcome === "write-error" && (
+        <div role="alert" className="mb-8 flex flex-wrap items-center gap-5 rounded-[20px] bg-paper-raised px-6 py-4">
+          <Croc mood="worried" pose="newspaper" className="w-20 shrink-0" />
+          <div className="flex-1 min-w-[200px]">
+            <div className="t-label text-ink">Couldn’t write your briefing</div>
+            <div className="t-caption">Your newsletters arrived, but writing them up failed. {digest ? "Yesterday’s edition is still below." : "Nothing was lost."}</div>
+          </div>
+          <PressButton variant="primary" size="sm" onClick={makeBriefing}>Try again</PressButton>
+          <PressButton variant="ghost" size="sm" onClick={briefing.dismiss}>Dismiss</PressButton>
+        </div>
+      )}
+
       {briefing.outcome === "quiet" && (
         <div role="status" className="mb-8 flex flex-wrap items-center gap-5 rounded-[20px] bg-paper-raised px-6 py-4">
           <Croc mood="bored" pose="card" className="w-20 shrink-0" />
@@ -212,24 +232,27 @@ export default function Today() {
 
       {isLoading ? (
         <Skeleton className="h-[560px] rounded-[20px]" />
-      ) : !digest || stories.length === 0 ? (
-        <div className="py-20 text-center">
-          {/* Peek's pond: he leaps out for the first briefing, and dozes in it at night. */}
-          <div aria-hidden className="relative mx-auto mb-6 h-[170px] w-[440px] max-w-full">
-            <Reeds className="absolute left-0 bottom-[22px] h-[150px] w-[84px]" />
-            <Reeds flip rushes={1} className="absolute right-2 bottom-[22px] h-[120px] w-[70px]" />
-            <Water className="absolute inset-x-[34px] bottom-0 h-[60px]" style={{ borderRadius: "0 0 50% 50% / 0 0 100% 100%" }} />
-            <LilyPad flower className="absolute left-[92px] bottom-[18px] w-14" />
-            <LilyPad flip className="absolute right-[100px] bottom-[30px] w-9" />
-            {night ? (
-              <Wading look={{ ...PEEK_LOOKS.dozer, prop: crocProp }} className="absolute left-1/2 -translate-x-1/2 bottom-[52px] w-[150px]" />
-            ) : (
-              <>
-                <Croc {...PEEK_LOOKS.leaper} prop={crocProp} className="absolute left-1/2 -translate-x-1/2 bottom-[30px] w-[190px]" />
-                <Dragonfly className="absolute left-[70px] top-2 w-9" />
-              </>
-            )}
+      ) : loadFailed && look ? (
+        <LoadFailed look={look} onRetry={() => refetch()} retrying={isRefetching} failures={errorUpdateCount} />
+      ) : loadFailed ? (
+        <div role="alert" className="rounded-[20px] bg-paper-raised px-6 py-16 text-center">
+          <Croc mood="worried" pose="card" className="mx-auto w-32 mb-5" />
+          <div className="t-meta">The press is stuck</div>
+          <h2 className="t-h2 text-ink mt-2">Couldn’t load today’s briefing</h2>
+          <p className="t-body-sm mt-2 max-w-[44ch] mx-auto">
+            Your briefing is safe; wout.daily just couldn’t reach it. Try again, or read an earlier edition meanwhile.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+            <PressButton variant="primary" onClick={() => refetch()} disabled={isRefetching} icon={<RefreshCw className={isRefetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} strokeWidth={1.75} />}>
+              {isRefetching ? "Trying…" : "Try again"}
+            </PressButton>
+            <Link href="/archive"><span><PressButton variant="ghost">Past editions</PressButton></span></Link>
           </div>
+        </div>
+      ) : !digest || stories.length === 0 ? (
+        <div className="pb-16 text-center">
+          {/* Peek's oasis: he floats in it by day and dozes in it at night. */}
+          <Oasis night={night} crocProp={crocProp} className="mb-8 -mt-2" />
           <div className="t-meta">The press is quiet</div>
           <h2 className="t-h1 mt-3">No briefing yet</h2>
           <p className="t-standfirst mt-3 max-w-[48ch] mx-auto">

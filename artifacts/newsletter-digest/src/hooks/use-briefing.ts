@@ -17,7 +17,7 @@ function foundLine(r: SyncResult) {
 }
 
 /** How the last "New briefing" ended, when Today should say more than a toast. */
-export type BriefingOutcome = "gmail-error" | "quiet" | null;
+export type BriefingOutcome = "gmail-error" | "write-error" | "quiet" | null;
 
 /**
  * The one action: check Gmail for newsletters, then write today's briefing.
@@ -71,7 +71,8 @@ export function useBriefing() {
       await generate.mutateAsync({ data: {} });
       toast({ title: "Your briefing is ready", description: foundLine(r) });
     } catch {
-      toast({ title: "Couldn't write a briefing", description: "Try again in a moment.", variant: "destructive" });
+      // Stays on Today as a banner with Try again, not a toast that disappears.
+      setOutcome("write-error");
     } finally {
       refresh();
     }

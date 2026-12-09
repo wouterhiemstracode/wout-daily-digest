@@ -1,40 +1,117 @@
-import { useParams, Link } from "wouter";
+import * as React from "react";
+import { useParams, Link, useLocation } from "wouter";
 import { useGetDigest, useSubmitFeedback, getGetDigestQueryKey } from "@workspace/api-client-react";
 import { format } from "date-fns";
-import { ThumbsUp, ThumbsDown, ExternalLink, ArrowLeft, ChevronRight } from "lucide-react";
+import { ThumbsUp, ThumbsDown, ArrowLeft, ArrowRight, ArrowUpRight, FoldVertical } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "@/lib/utils";
+import { PressButton } from "@/components/press/primitives";
+import { Croc } from "@/components/press/croc";
+import { flattenStories, readMinutes, storyHref, sectionColour, type EditionStory } from "@/lib/press";
+
+type Rate = (storyId: number, rating: "up" | "down") => void;
+
+function Feedback({ story, rate, className }: { story: EditionStory; rate: Rate; className?: string }) {
+  return (
+    <div className={cn("flex items-center gap-0.5", className)}>
+      <PressButton
+        variant="ghost" size="sm" aria-label="More like this" title="More like this"
+        aria-pressed={story.userFeedback === "up"}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); rate(story.id, "up"); }}
+        className={cn("w-8 px-0", story.userFeedback === "up" && "bg-sage-soft text-sage hover:bg-sage-soft hover:text-sage")}
+        icon={<ThumbsUp className="h-4 w-4" strokeWidth={1.75} />}
+      />
+      <PressButton
+        variant="ghost" size="sm" aria-label="Less like this" title="Less like this"
+        aria-pressed={story.userFeedback === "down"}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); rate(story.id, "down"); }}
+        className={cn("w-8 px-0", story.userFeedback === "down" && "bg-paper-sunk text-danger hover:bg-paper-sunk hover:text-danger")}
+        icon={<ThumbsDown className="h-4 w-4" strokeWidth={1.75} />}
+      />
+    </div>
+  );
+}
+
+/** Small-caps section label over a rule, as a paper heads its pages. */
+function Rubric({ children, colour, aside, className }: { children: React.ReactNode; colour?: string; aside?: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn("flex items-end justify-between gap-4 border-b-2 pb-2", className)} style={{ borderColor: colour ?? "var(--ink)" }}>
+      <h2 className="font-sans text-[12px] md:text-[13px] font-bold uppercase tracking-[0.18em]" style={{ color: colour ?? "var(--ink)" }}>{children}</h2>
+      {aside && <span className="t-caption">{aside}</span>}
+    </div>
+  );
+}
+
+function Byline({ story }: { story: EditionStory }) {
+  return <span className="t-caption">{story.sourceName} · {readMinutes(story)} min read</span>;
+}
+
+/** Fold the paper: it creases, folds away, and Today opens. */
+const FoldContext = React.createContext<null | (() => void)>(null);
+
+function FoldButton({ variant = "secondary", label = "Fold", className }: { variant?: "primary" | "secondary"; label?: string; className?: string }) {
+  const fold = React.useContext(FoldContext);
+  const button = (
+    <PressButton
+      variant={variant} size="sm" className={className} title="Fold the paper and go back to Today"
+      onClick={fold ?? undefined}
+      icon={<FoldVertical className="h-4 w-4" strokeWidth={1.75} />}
+    >
+      {label}
+    </PressButton>
+  );
+  return fold ? button : <Link href="/">{button}</Link>;
+}
+
+/** Reading text: the paper's serif, set loose. */
+const read = "font-news text-ink-2 text-[17px] leading-[28px] md:text-[18px] md:leading-[30px]";
+
+const headline = "font-news font-semibold text-ink tracking-[-0.015em]";
+const card = "rounded-[20px] bg-paper-raised";
+const kicker = "font-sans text-[11px] md:text-[12px] font-bold uppercase tracking-[0.18em]";
 
 export default function DigestView() {
   const params = useParams();
   const id = parseInt(params.id || "0", 10);
   const { data: digest, isLoading } = useGetDigest(id, { query: { enabled: !!id, queryKey: getGetDigestQueryKey(id) } });
-
   const { toast } = useToast();
   const queryClient = useQueryClient();
-
   const feedbackMutation = useSubmitFeedback({
     mutation: {
       onSuccess: () => {
-        toast({ title: "Got it!", description: "We'll keep that in mind for tomorrow's edition." });
+        toast({ title: "Got it", description: "We’ll tune tomorrow’s edition with that." });
         queryClient.invalidateQueries({ queryKey: getGetDigestQueryKey(id) });
-      }
-    }
+      },
+      onError: () => toast({ title: "Couldn’t save that", description: "Try again in a moment.", variant: "destructive" }),
+    },
   });
+  const rate: Rate = (storyId, rating) => feedbackMutation.mutate({ data: { storyId, rating } });
+  const stories = React.useMemo(() => flattenStories(digest?.sections), [digest]);
+
+  const [, navigate] = useLocation();
+  const paperRef = React.useRef<HTMLDivElement>(null);
+  const [fold, setFold] = React.useState<null | { origin: string; crease: number }>(null);
+  const foldPaper = React.useCallback(() => {
+    const el = paperRef.current;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!el || reduce) { navigate("/"); return; }
+    // crease across the middle of what is on screen
+    const rect = el.getBoundingClientRect();
+    const mid = window.innerHeight / 2 - rect.top;
+    setFold({ origin: `50% ${Math.max(0, mid)}px`, crease: window.innerHeight / 2 });
+    window.setTimeout(() => navigate("/"), 820);
+  }, [navigate]);
 
   if (isLoading) {
     return (
-      <div className="space-y-8 animate-in fade-in max-w-4xl mx-auto">
-        <Skeleton className="h-6 w-24" />
-        <Skeleton className="h-32 w-full" />
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-8">
-          <div className="md:col-span-3 space-y-4">
-            {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-48 w-full" />)}
-          </div>
-          <div className="md:col-span-2 space-y-3">
-            {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}
-          </div>
+      <div className="space-y-6">
+        <Skeleton className="h-10 w-full rounded-xl" />
+        <div className="grid lg:grid-cols-12 gap-6">
+          <Skeleton className="lg:col-span-3 h-[420px] rounded-[20px]" />
+          <Skeleton className="lg:col-span-6 h-[420px] rounded-[20px]" />
+          <Skeleton className="lg:col-span-3 h-[420px] rounded-[20px]" />
         </div>
       </div>
     );
@@ -42,357 +119,204 @@ export default function DigestView() {
 
   if (!digest) {
     return (
-      <div className="text-center py-16 text-muted-foreground font-sans">
-        <p className="text-2xl italic mb-2">
-          This edition couldn't be found.
-        </p>
-        <Link href="/archive">
-          <span className="text-sm text-primary underline cursor-pointer">Back to the archive</span>
-        </Link>
+      <div className="max-w-[560px] mx-auto pt-12 text-center">
+        <Croc mood="worried" className="mx-auto w-28 mb-4" />
+        <h1 className={cn(headline, "text-[32px] leading-[38px]")}>This edition is out of print</h1>
+        <p className="t-body-sm mt-2">We couldn’t find it. It may be older than your archive keeps.</p>
+        <div className="mt-6 flex justify-center gap-2">
+          <FoldButton variant="primary" label="Back to Today" />
+          <Link href="/archive"><PressButton variant="secondary" size="sm" icon={<ArrowLeft className="h-4 w-4" />}>Past editions</PressButton></Link>
+        </div>
       </div>
     );
   }
 
-  // Split sections
-  const topSection = digest.sections.find((s) => s.sectionType === "top_stories");
-  const howIAISection = digest.sections.find((s) => s.sectionType === "how_i_ai");
-  const howIAIStory = howIAISection?.stories[0] ?? null;
-  const top5 = topSection?.stories.slice(0, 5) ?? [];
-  const jobsSection = digest.sections.find((s) => s.sectionType === "jobs");
-  const restSections = digest.sections.filter(
-    (s) => s.sectionType !== "top_stories" && s.sectionType !== "how_i_ai" && s.sectionType !== "jobs" && s.stories.length > 0
-  );
+  const inSection = (t: string) => stories.filter((s) => s.sectionType === t);
+  const takeaway = inSection("how_i_ai")[0];
+  const top = inSection("top_stories").slice(0, 5);
+  const [lead, ...more] = top;
+  const jobs = inSection("jobs").slice(0, 6);
+  const rest = digest.sections.filter((s) => !["top_stories", "how_i_ai", "jobs"].includes(s.sectionType) && s.stories.length > 0);
+  const minutes = stories.reduce((n, s) => n + readMinutes(s), 0);
+  const date = new Date(digest.date + "T12:00:00");
 
   return (
-    <div className="max-w-5xl mx-auto pb-24 animate-in fade-in duration-500">
-
-      {/* Back link */}
-      <Link href="/archive">
-        <span className="inline-flex items-center gap-2 font-sans text-xs font-semibold uppercase tracking-widest text-muted-foreground hover:text-primary transition-colors cursor-pointer mb-6 block">
-          <ArrowLeft className="h-3 w-3" /> Back to Past Editions
+    <FoldContext.Provider value={foldPaper}>
+    {fold && (
+      <div aria-hidden className="paper-crease pointer-events-none fixed inset-x-0 z-40 h-24 -translate-y-1/2" style={{ top: fold.crease }} />
+    )}
+    <div
+      ref={paperRef}
+      className={cn("pb-10", fold ? "paper-fold" : "animate-in fade-in duration-500")}
+      style={fold ? { transformOrigin: fold.origin } : undefined}
+    >
+      {/* Dateline: fold on the left, the date in the middle, the size of the paper on the right */}
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 border-b border-ink pb-3">
+        <FoldButton />
+        <span className="text-center font-sans text-[11px] md:text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-2 truncate">
+          <span className="sm:hidden">{format(date, "EEE d MMM")}</span><span className="hidden sm:inline">{format(date, "EEEE d MMMM yyyy")}</span><span className="hidden md:inline"> · No. {digest.id}</span>
         </span>
-      </Link>
-
-      {/* Masthead */}
-      <div className="border-t-[3px] border-b-[3px] border-double border-foreground py-5 mb-8">
-        <div className="flex flex-col sm:flex-row items-center gap-5">
-          <div className="shrink-0 border-2 border-border overflow-hidden w-36 sm:w-44">
-            <img src="/wout-reading.png" alt="Wout reading the digest" className="w-full object-cover mix-blend-multiply" />
-          </div>
-          <div className="flex-1 text-center sm:text-left">
-            <h1 className="text-3xl sm:text-4xl font-black text-primary uppercase tracking-tight leading-tight mb-2">
-              Wout's Daily Digest
-            </h1>
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 font-sans text-[11px] uppercase tracking-widest text-muted-foreground border-t border-border pt-2 mb-3">
-              <span>{format(new Date(digest.date), "EEEE, MMMM d, yyyy")}</span>
-              <span>·</span>
-              <span>{digest.storyCount} Stories</span>
-            </div>
-            {/* Good morning intro */}
-            {digest.intro && (
-              <p
-                className="text-base italic text-foreground/75 leading-relaxed"
-              >
-                {digest.intro}
-              </p>
-            )}
-            <p className="mt-2 text-[10px] font-sans text-muted-foreground/70">
-              👍 / 👎 each story to tune tomorrow's edition
-            </p>
-          </div>
-        </div>
+        <span className="font-sans text-[11px] md:text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-2 tabular-nums text-right">
+          {digest.storyCount}<span className="hidden sm:inline"> stories</span> · {minutes} min
+        </span>
       </div>
+      {digest.intro && (
+        <p className="font-news italic text-ink-2 text-[19px] leading-[29px] md:text-[23px] md:leading-[34px] text-center max-w-[780px] mx-auto mt-7 md:mt-9" style={{ textWrap: "balance" } as React.CSSProperties}>
+          {digest.intro}
+        </p>
+      )}
 
-      {/* How I AI Takeaway of Today */}
-      {howIAIStory && (
-        <div className="mb-8 border-2 border-primary bg-primary/5 relative overflow-hidden">
-          {/* Label tab */}
-          <div className="bg-primary px-4 py-1.5 inline-flex items-center gap-2">
-            <span className="text-[10px] font-sans font-bold uppercase tracking-[0.2em] text-primary-foreground">
-              ✦ How I AI — Takeaway of Today
-            </span>
-          </div>
-          <div className="px-6 py-5">
-            {/* Person */}
-            <p className="text-[11px] font-sans uppercase tracking-widest text-primary/70 mb-2">
-              {howIAIStory.sourceName ?? "Lenny's Newsletter"}
-            </p>
-            <h3
-              className="text-xl sm:text-2xl font-bold text-primary leading-snug mb-3"
-            >
-              {howIAIStory.headline}
-            </h3>
-            <p className="text-sm leading-relaxed text-foreground/80 mb-4">
-              {howIAIStory.summary}
-            </p>
-            {/* Takeaway bullets */}
-            {howIAIStory.takeaways && howIAIStory.takeaways.length > 0 && (
-              <ul className="space-y-2 border-t border-primary/20 pt-4">
-                {howIAIStory.takeaways.map((t, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-sm font-sans text-foreground/80">
-                    <span className="text-primary font-black shrink-0 mt-0.5">✦</span>
-                    <span>{t}</span>
+      {/* Front page: in brief · lead · takeaway, each its own card */}
+      <section className="mt-8 md:mt-10 grid gap-4 md:gap-6 lg:grid-cols-12 items-start">
+        {lead && (
+          <article className={cn(card, "order-1 lg:order-2 lg:col-span-6 p-6 md:p-9")}>
+            <div className={kicker} style={{ color: sectionColour("top_stories") }}>Top story</div>
+            <Link href={storyHref(digest.id, lead)}>
+              <h1 className={cn(headline, "mt-3 font-bold text-[36px] leading-[40px] md:text-[54px] md:leading-[56px] tracking-[-0.025em] hover:text-sage cursor-pointer transition-colors")} style={{ textWrap: "balance" } as React.CSSProperties}>{lead.headline}</h1>
+            </Link>
+            <p className="font-news mt-5 text-ink text-[19px] leading-[31px] md:text-[21px] md:leading-[35px] first-letter:float-left first-letter:font-bold first-letter:text-[68px] first-letter:leading-[56px] md:first-letter:text-[84px] md:first-letter:leading-[68px] first-letter:mr-2.5 first-letter:mt-1 first-letter:text-sage">{lead.summary}</p>
+            {lead.takeaways?.length > 0 && (
+              <ul className="mt-6 space-y-2">
+                {lead.takeaways.map((t, i) => (
+                  <li key={i} className="flex gap-3 rounded-xl bg-paper px-4 py-3 t-body-sm text-ink">
+                    <span className="font-news font-bold text-sage tabular-nums">{i + 1}</span>{t}
                   </li>
                 ))}
               </ul>
             )}
-            {/* Footer */}
-            <div className="flex items-center justify-between mt-4 pt-3 border-t border-primary/20">
+            <div className="mt-6 pt-4 border-t border-border flex items-center justify-between gap-3">
+              <Byline story={lead} />
               <div className="flex items-center gap-1">
-                <button
-                  onClick={() => feedbackMutation.mutate({ data: { storyId: howIAIStory.id, rating: 'up' } })}
-                  className={`p-1.5 transition-colors rounded ${howIAIStory.userFeedback === 'up' ? 'text-sage bg-sage-soft' : 'text-muted-foreground hover:text-sage'}`}
-                >
-                  <ThumbsUp className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  onClick={() => feedbackMutation.mutate({ data: { storyId: howIAIStory.id, rating: 'down' } })}
-                  className={`p-1.5 transition-colors rounded ${howIAIStory.userFeedback === 'down' ? 'text-destructive bg-destructive/5' : 'text-muted-foreground hover:text-destructive'}`}
-                >
-                  <ThumbsDown className="h-3.5 w-3.5" />
-                </button>
+                <Feedback story={lead} rate={rate} />
+                <Link href={storyHref(digest.id, lead)}><PressButton size="sm" icon={<ArrowRight className="h-4 w-4" />}>Read</PressButton></Link>
               </div>
-              {howIAIStory.sourceUrl && (
-                <a
-                  href={howIAIStory.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[11px] font-sans font-semibold uppercase tracking-wider text-primary hover:text-primary/80 border border-primary px-3 py-1 transition-colors"
-                >
-                  Read full piece <ChevronRight className="h-3 w-3" />
-                </a>
-              )}
             </div>
+          </article>
+        )}
+
+        {top.length > 0 && (
+          <aside className={cn(card, "order-3 lg:order-1 lg:col-span-3 p-5 md:p-6")}>
+            <Rubric>In brief</Rubric>
+            <ol className="mt-1">
+              {top.map((s, i) => (
+                <li key={s.id} className="border-b border-border last:border-0">
+                  <Link href={storyHref(digest.id, s)}>
+                    <div className="group flex gap-3 py-3.5 cursor-pointer">
+                      <span className="font-news font-bold text-[26px] leading-[24px] text-sage tabular-nums w-5 shrink-0">{i + 1}</span>
+                      <div className="min-w-0">
+                        <div className={cn(headline, "text-[17px] leading-[22px] group-hover:text-sage transition-colors")}>{s.headline}</div>
+                        {s.whyItMatters && <div className="font-news italic mt-1 text-ink-2 text-[15px] leading-[22px]">{s.whyItMatters}</div>}
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </aside>
+        )}
+
+        {takeaway && (
+          <aside className="order-2 lg:order-3 lg:col-span-3 rounded-[20px] bg-sage-soft p-5 md:p-6">
+            <div className={cn(kicker, "text-sage")}>Takeaway of the day</div>
+            <Link href={storyHref(digest.id, takeaway)}>
+              <h3 className={cn(headline, "mt-3 text-[23px] leading-[28px] hover:opacity-75 cursor-pointer transition-opacity")}>{takeaway.headline}</h3>
+            </Link>
+            {takeaway.takeaways?.length > 0 && (
+              <ol className="mt-4 space-y-3">
+                {takeaway.takeaways.map((t, i) => (
+                  <li key={i} className="flex gap-3 font-news text-ink text-[16px] leading-[25px]">
+                    <span className="font-news font-bold text-sage tabular-nums shrink-0">{i + 1}.</span>{t}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="mt-5 pt-3 border-t border-sage/25 flex items-center justify-between gap-2">
+              <span className="t-caption truncate">{takeaway.sourceName}</span>
+              <Feedback story={takeaway} rate={rate} />
+            </div>
+          </aside>
+        )}
+      </section>
+
+      {/* The rest of the top five, as cards */}
+      {more.length > 0 && (
+        <section className="mt-12 md:mt-14">
+          <Rubric aside="Ranked for you">More top stories</Rubric>
+          <div className="mt-5 grid gap-4 md:gap-6 md:grid-cols-2">
+            {more.map((s, i) => (
+              <article key={s.id} className={cn(card, "group p-6 md:p-7 flex flex-col")}>
+                <div className="flex items-start justify-between gap-3">
+                  <span className="font-news font-bold italic text-[30px] leading-[30px] text-ink-3 tabular-nums">{i + 2}</span>
+                  <Feedback story={s} rate={rate} className="-mr-1.5 -mt-1" />
+                </div>
+                <Link href={storyHref(digest.id, s)}>
+                  <h3 className={cn(headline, "mt-3 text-[24px] leading-[29px] md:text-[27px] md:leading-[32px] hover:text-sage cursor-pointer transition-colors")} style={{ textWrap: "balance" } as React.CSSProperties}>{s.headline}</h3>
+                </Link>
+                <p className={cn(read, "mt-3")}>{s.summary}</p>
+                <div className="mt-auto pt-4"><Byline story={s} /></div>
+              </article>
+            ))}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Main two-column layout */}
-      <div className="flex flex-col lg:flex-row gap-10">
-
-        {/* LEFT: Top 5 cards */}
-        <div className="lg:w-[60%]">
-          <div className="flex items-center gap-3 mb-5">
-            <span className="flex-1 h-0.5 bg-foreground"></span>
-            <h2 className="text-[11px] font-sans font-bold uppercase tracking-[0.2em] text-primary whitespace-nowrap">
-              Today's Top 5
-            </h2>
-            <span className="flex-1 h-0.5 bg-foreground"></span>
-          </div>
-
-          {top5.length === 0 ? (
-            <p className="text-sm font-sans text-muted-foreground italic py-8 text-center">No top stories yet — generate a briefing first.</p>
-          ) : (
-            <div className="space-y-0">
-              {top5.map((story, i) => (
-                <article key={story.id} className={`py-6 ${i > 0 ? "border-t border-border" : ""}`}>
-                  {/* Story number + source */}
-                  <div className="flex items-center gap-2 mb-2">
-                    <span
-                      className="text-3xl font-black text-border leading-none"
-                    >
-                      {i + 1}
-                    </span>
-                    {story.sourceName && (
-                      <span className="text-[10px] font-sans uppercase tracking-widest text-muted-foreground border border-border px-2 py-0.5">
-                        {story.sourceName}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Headline */}
-                  <h3
-                    className="text-xl sm:text-2xl font-bold leading-tight text-foreground mb-2"
-                  >
-                    {story.headline}
-                  </h3>
-
-                  {/* Plain-English description */}
-                  <p className="text-sm leading-relaxed text-foreground/80 mb-3">
-                    {story.summary}
-                  </p>
-
-                  {/* Takeaway bullets */}
-                  {story.takeaways && story.takeaways.length > 0 && (
-                    <ul className="mb-4 space-y-1">
-                      {story.takeaways.map((t, ti) => (
-                        <li key={ti} className="flex items-start gap-2 text-sm font-sans text-foreground/75">
-                          <span className="text-primary font-bold mt-0.5 shrink-0">—</span>
-                          <span>{t}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  {/* Footer: feedback + read more */}
-                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-border/50">
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        onClick={() => feedbackMutation.mutate({ data: { storyId: story.id, rating: 'up' } })}
-                        className={`p-1.5 transition-colors rounded ${story.userFeedback === 'up' ? 'text-sage bg-sage-soft' : 'text-muted-foreground hover:text-sage'}`}
-                        aria-label="Good story"
-                      >
-                        <ThumbsUp className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        onClick={() => feedbackMutation.mutate({ data: { storyId: story.id, rating: 'down' } })}
-                        className={`p-1.5 transition-colors rounded ${story.userFeedback === 'down' ? 'text-destructive bg-destructive/5' : 'text-muted-foreground hover:text-destructive'}`}
-                        aria-label="Not useful"
-                      >
-                        <ThumbsDown className="h-3.5 w-3.5" />
-                      </button>
+      {/* Sections: one card each, headed in its colour */}
+      {rest.length > 0 && (
+        <section className="mt-12 md:mt-14 grid gap-4 md:gap-6 md:grid-cols-2 lg:grid-cols-3 items-start">
+          {rest.map((sec) => (
+            <div key={sec.id} className={cn(card, "p-5 md:p-6 border-t-4")} style={{ borderTopColor: sectionColour(sec.sectionType) }}>
+              <Rubric colour={sectionColour(sec.sectionType)} aside={sec.stories.length + (sec.stories.length === 1 ? " story" : " stories")}>{sec.title}</Rubric>
+              <ul>
+                {stories.filter((s) => s.sectionType === sec.sectionType).map((s) => (
+                  <li key={s.id} className="py-5 border-b border-dashed border-ink-3/30 last:border-0 last:pb-0">
+                    <Link href={storyHref(digest.id, s)}>
+                      <h4 className={cn(headline, "text-[19px] leading-[25px] hover:text-sage cursor-pointer transition-colors")}>{s.headline}</h4>
+                    </Link>
+                    <p className={cn(read, "mt-2 text-[16px] leading-[27px] md:text-[17px] md:leading-[28px]")}>{s.summary}</p>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <Byline story={s} />
+                      <Feedback story={s} rate={rate} className="-mr-1.5" />
                     </div>
-
-                    {story.sourceUrl && (
-                      <a
-                        href={story.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-[11px] font-sans font-semibold uppercase tracking-wider text-primary hover:text-primary/80 transition-colors border border-primary px-3 py-1"
-                      >
-                        Read More <ChevronRight className="h-3 w-3" />
-                      </a>
-                    )}
-                  </div>
-                </article>
-              ))}
+                  </li>
+                ))}
+              </ul>
             </div>
-          )}
-        </div>
+          ))}
+        </section>
+      )}
 
-        {/* RIGHT: Everything else */}
-        <div className="lg:w-[40%] lg:border-l-2 lg:border-foreground lg:pl-8">
-          <div className="flex items-center gap-3 mb-5">
-            <span className="flex-1 h-0.5 bg-foreground"></span>
-            <h2 className="text-[11px] font-sans font-bold uppercase tracking-[0.2em] text-primary whitespace-nowrap">
-              Everything Else
-            </h2>
-            <span className="flex-1 h-0.5 bg-foreground"></span>
-          </div>
-
-          {restSections.length === 0 ? (
-            <p className="text-sm font-sans text-muted-foreground italic">Nothing else in this edition.</p>
-          ) : (
-            <div className="space-y-7">
-              {restSections.map((section) => (
-                <div key={section.id}>
-                  {/* Section label */}
-                  <div className="text-[9px] font-sans font-bold uppercase tracking-[0.2em] text-muted-foreground mb-3 flex items-center gap-2">
-                    <span>{section.title}</span>
-                    <span className="flex-1 h-px bg-border"></span>
-                  </div>
-
-                  <div className="space-y-4">
-                    {section.stories.map((story, i) => (
-                      <div key={story.id} className={`${i > 0 ? "pt-4 border-t border-dashed border-border/60" : ""}`}>
-                        {/* Headline + source */}
-                        <div className="flex items-start justify-between gap-2 mb-1">
-                          <h4
-                            className="text-[15px] font-bold leading-snug text-foreground"
-                          >
-                            {story.headline}
-                          </h4>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              onClick={() => feedbackMutation.mutate({ data: { storyId: story.id, rating: 'up' } })}
-                              className={`p-1 transition-colors rounded ${story.userFeedback === 'up' ? 'text-sage' : 'text-muted-foreground/50 hover:text-sage'}`}
-                            >
-                              <ThumbsUp className="h-3 w-3" />
-                            </button>
-                            <button
-                              onClick={() => feedbackMutation.mutate({ data: { storyId: story.id, rating: 'down' } })}
-                              className={`p-1 transition-colors rounded ${story.userFeedback === 'down' ? 'text-destructive' : 'text-muted-foreground/50 hover:text-destructive'}`}
-                            >
-                              <ThumbsDown className="h-3 w-3" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {story.sourceName && (
-                          <span className="text-[9px] font-sans uppercase tracking-wider text-muted-foreground">
-                            {story.sourceName}
-                          </span>
-                        )}
-
-                        <p className="text-[13px] leading-relaxed text-foreground/70 mt-1">
-                          {story.summary}
-                        </p>
-
-                        {story.sourceUrl && (
-                          <a
-                            href={story.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-sans text-muted-foreground hover:text-primary transition-colors mt-1 uppercase tracking-wider"
-                          >
-                            <ExternalLink className="h-2.5 w-2.5" />
-                            Read more
-                          </a>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Job Openings */}
-      {jobsSection && jobsSection.stories.length > 0 && (
-        <div className="mt-10">
-          <div className="flex items-center gap-3 mb-4">
-            <span className="flex-1 h-px bg-border"></span>
-            <h2 className="text-[11px] font-sans font-bold uppercase tracking-[0.2em] text-primary whitespace-nowrap">
-              Job Openings
-            </h2>
-            <span className="flex-1 h-px bg-border"></span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {jobsSection.stories.slice(0, 5).map((job) => (
-              <div key={job.id} className="border border-border p-4 bg-card hover:border-primary/40 transition-colors">
-                <p className="text-[11px] font-sans font-bold uppercase tracking-widest text-primary/60 mb-1">
-                  {job.sourceName ?? "Newsletter"}
-                </p>
-                <p className="text-sm font-semibold text-primary leading-snug mb-2">
-                  {job.headline}
-                </p>
-                <p className="text-[12px] leading-relaxed text-foreground/65 mb-3">{job.summary}</p>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => feedbackMutation.mutate({ data: { storyId: job.id, rating: 'up' } })}
-                      className={`p-1 transition-colors ${job.userFeedback === 'up' ? 'text-sage' : 'text-muted-foreground hover:text-sage'}`}
-                    >
-                      <ThumbsUp className="h-3 w-3" />
-                    </button>
-                    <button
-                      onClick={() => feedbackMutation.mutate({ data: { storyId: job.id, rating: 'down' } })}
-                      className={`p-1 transition-colors ${job.userFeedback === 'down' ? 'text-destructive' : 'text-muted-foreground hover:text-destructive'}`}
-                    >
-                      <ThumbsDown className="h-3 w-3" />
-                    </button>
-                  </div>
-                  {job.sourceUrl && (
-                    <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer"
-                      className="text-[10px] font-sans uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors flex items-center gap-1">
-                      Apply <ExternalLink className="h-2.5 w-2.5" />
-                    </a>
-                  )}
-                </div>
+      {/* Classifieds */}
+      {jobs.length > 0 && (
+        <section className="mt-12 md:mt-14">
+          <Rubric colour={sectionColour("jobs")} aside="From your newsletters">Classifieds · Roles you might like</Rubric>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {jobs.map((j) => (
+              <div key={j.id} className="rounded-2xl border border-dashed border-ink-3/40 bg-paper-raised/60 p-4 flex flex-col">
+                <div className="font-sans text-[11px] font-bold uppercase tracking-[0.14em] text-ink-3">{j.sourceName}</div>
+                <div className={cn(headline, "mt-1.5 text-[17px] leading-[22px]")}>{j.headline}</div>
+                <p className="t-caption mt-1 text-ink-2 line-clamp-2">{j.summary}</p>
+                {j.sourceUrl && (
+                  <a href={j.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-auto pt-3">
+                    <PressButton variant="ghost" size="sm" className="-ml-3" icon={<ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />}>Apply</PressButton>
+                  </a>
+                )}
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Footer */}
-      <div className="mt-12 pt-6 border-t-[3px] border-double border-foreground text-center">
-        <p className="text-sm italic text-muted-foreground">
-          End of edition · Wout's Daily Digest
-        </p>
-      </div>
+      {/* Colophon: fold the paper away */}
+      <footer className="mt-16 border-t-[3px] border-double border-ink pt-8 flex flex-col items-center text-center">
+        <Croc mood="done" prop="newspaper" className="w-20" />
+        <p className={cn(headline, "font-bold text-[28px] leading-[32px] mt-3")}>That’s the paper.</p>
+        <p className="t-caption mt-1">Thumbs on any story tune tomorrow’s edition.</p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <FoldButton variant="primary" label="Fold the paper" />
+          <Link href="/archive"><PressButton variant="secondary" size="sm" icon={<ArrowLeft className="h-4 w-4" />}>Past editions</PressButton></Link>
+        </div>
+      </footer>
     </div>
+    </FoldContext.Provider>
   );
 }
