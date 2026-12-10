@@ -244,8 +244,8 @@ export function PressTopBar({ night, onNight }: { night: boolean; onNight: (v: b
         {/* the nameplate */}
         <Link href="/">
           <div className="text-center pt-3 pb-4 md:pt-5 md:pb-6 cursor-pointer select-none">
-            <div className="font-news font-extrabold text-ink text-[46px] leading-[48px] md:text-[84px] md:leading-[84px] tracking-[-0.035em]" style={{ fontVariationSettings: '"opsz" 72' }}>
-              wout<span className="text-sage">.</span>daily
+            <div className="font-news font-extrabold text-ink text-[32px] leading-[36px] md:text-[76px] md:leading-[80px] tracking-[-0.035em]" style={{ fontVariationSettings: '"opsz" 72' }}>
+              Wout’s Daily Digest
             </div>
             <div className="mt-3 md:mt-4 font-sans text-[10px] md:text-[12px] font-medium uppercase tracking-[0.14em] md:tracking-[0.24em] text-ink-3">The morning paper, written from your inbox</div>
           </div>
